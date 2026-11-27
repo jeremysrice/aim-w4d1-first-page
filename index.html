@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jeremy Rice</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <img class="headshot" src="jeremy.jpg" alt="Jeremy Rice" width="96" height="96">
+    <div class="header-text">
+      <h1>Jeremy</h1>
+      <p class="tagline">Veteran. Technologist. Marketer.</p>
+    </div>
+  </header>
+
+  <nav class="site-nav" aria-label="Main navigation">
+    <ul>
+      <li><a href="#">Home</a></li>
+      <li><a href="#">About</a></li>
+      <li><a href="#">Contact</a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <section class="bio">
+      <h2>About Me</h2>
+      <p>
+        Jeremy Rice is a Marine Corps veteran and summa cum laude ECPI University
+        graduate whose career spans IT support, Federal Reserve network operations,
+        and digital marketing for tree care companies.
+      </p>
+    </section>
+
+    <section class="dad-joke" aria-live="polite">
+      <h2>Dad Joke of the Moment</h2>
+      <p id="joke-text" class="joke-text">Loading a joke…</p>
+      <button id="joke-button" type="button">Another one</button>
+    </section>
+
+    <section class="movie-search">
+      <h2>Movie Search</h2>
+      <form id="movie-form" class="movie-form">
+        <label for="movie-input" class="visually-hidden">Movie name</label>
+        <input id="movie-input" type="text" placeholder="Enter a movie name" autocomplete="off" required>
+        <button id="movie-button" type="submit">Search</button>
+      </form>
+      <div id="movie-results" class="movie-results" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; 2026 Jeremy Rice. All rights reserved.</p>
+  </footer>
+
+  <script>
+    const jokeText = document.getElementById("joke-text");
+    const jokeButton = document.getElementById("joke-button");
+
+    async function loadJoke() {
+      jokeButton.disabled = true;
+      jokeText.textContent = "Loading a joke…";
+      try {
+        const response = await fetch("https://icanhazdadjoke.com/", {
+          headers: { Accept: "application/json" }
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        jokeText.textContent = data.joke;
+      } catch (error) {
+        jokeText.textContent = "Couldn't fetch a joke right now. Try again in a moment.";
+      } finally {
+        jokeButton.disabled = false;
+      }
+    }
+
+    jokeButton.addEventListener("click", loadJoke);
+    loadJoke();
+
+    // ---------- Movie search ----------
+    // Free Movie DB API (no key needed): https://imdb.iamidiotareyoutoo.com/
+    const MOVIE_API = "https://imdb.iamidiotareyoutoo.com";
+
+    async function fetchMovieApi(path, name) {
+      const response = await fetch(`${MOVIE_API}${path}?q=${encodeURIComponent(name)}`);
+      const data = await response.json();
+      if (!data.ok) throw new Error(data.error_message || "API error");
+      return data.description || [];
+    }
+
+    // Returns { title, poster } for the first match, or null when nothing matches.
+    // Tries /search first; if that endpoint is failing, falls back to /justwatch.
+    async function findMovie(name) {
+      let results;
+      try {
+        results = await fetchMovieApi("/search", name);
+        if (!results.length) return null;
+        return { title: results[0]["#TITLE"], poster: results[0]["#IMG_POSTER"] || null };
+      } catch (error) {
+        results = await fetchMovieApi("/justwatch", name);
+        if (!results.length) return null;
+        const photos = results[0].photo_url || [];
+        return { title: results[0].title, poster: photos[0] || null };
+      }
+    }
+
+    // MoviePosterDB has no public API a browser page can call,
+    // so we link to its search results for more covers.
+    function moviePosterDbLink(title) {
+      return `https://movieposterdb.com/search?q=${encodeURIComponent(title)}`;
+    }
+
+    const movieForm = document.getElementById("movie-form");
+    const movieInput = document.getElementById("movie-input");
+    const movieButton = document.getElementById("movie-button");
+    const movieResults = document.getElementById("movie-results");
+
+    function showMessage(text, className) {
+      const p = document.createElement("p");
+      p.className = className;
+      p.textContent = text;
+      movieResults.replaceChildren(p);
+    }
+
+    function showMovieCard(movie) {
+      const card = document.createElement("article");
+      card.className = "movie-card";
+
+      if (movie.poster) {
+        const img = document.createElement("img");
+        img.className = "movie-poster";
+        img.src = movie.poster;
+        img.alt = `Poster for ${movie.title}`;
+        img.loading = "lazy";
+        img.addEventListener("error", () => img.remove()); // hide broken images
+        card.appendChild(img);
+      }
+
+      const info = document.createElement("div");
+      info.className = "movie-info";
+
+      const heading = document.createElement("h3");
+      heading.textContent = movie.title;
+      info.appendChild(heading);
+
+      const link = document.createElement("a");
+      link.href = moviePosterDbLink(movie.title);
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "More posters on MoviePosterDB →";
+      info.appendChild(link);
+
+      card.appendChild(info);
+      movieResults.replaceChildren(card);
+    }
+
+    async function searchMovie(event) {
+      event.preventDefault();
+      const name = movieInput.value.trim();
+      if (!name) return;
+
+      movieResults.replaceChildren(); // clear previous results
+      showMessage("Loading…", "movie-loading");
+      movieButton.disabled = true;
+
+      try {
+        const movie = await findMovie(name);
+        if (movie) {
+          showMovieCard(movie);
+        } else {
+          showMessage("Movie not found — check the spelling.", "movie-error");
+        }
+      } catch (error) {
+        showMessage("Couldn't reach the movie database. Try again in a moment.", "movie-error");
+      } finally {
+        movieButton.disabled = false;
+      }
+    }
+
+    movieForm.addEventListener("submit", searchMovie);
+  </script>
+</body>
+</html>
